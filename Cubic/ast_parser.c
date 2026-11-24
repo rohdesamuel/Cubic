@@ -285,8 +285,7 @@ static void do_work(AstParser_* parser, AstParseWork_* item) {
     {
       ClassType_* class_type = (ClassType_*)type_valtype(sym->ty);
       AstGenericClassDef_* generic_class_def = AST_CAST(AstGenericClassDef_, item->parsed_node);
-      AstClassDef_* generic_def = generic_class_def->generic_def;
-      generic_def->class_type = (Type_*)class_type;
+      Scope_* scope = item->origin_scope;
 
       ListOf_(Type_*)* specializations = &sym->ty->specializations;
       for (ListNode_* n = specializations->head; n != NULL; n = n->next) {
@@ -724,55 +723,33 @@ static AstNode_* noop_parse(AstParser_* parser, CstNode_* node, Scope_* scope, M
   return MAKE_AST_NOOP(allocator);
 }
 
+// Every class definition is parsed as a generic, even if it doesn't have
+// generic parameters; it is treated as a generic class with zero parameters.
 static AstNode_* cst_class_def_parse(AstParser_* parser, CstNode_* node, Scope_* scope, MemoryAllocator_* allocator) {
-  CstClassDef_* def = (CstClassDef_*)node;
-  AstClassDef_* ret = (AstClassDef_*)MAKE_AST_NODE(allocator, AstClassDef_, scope, node);
-  ret->name = def->name;
-  astlist_init(&ret->members, allocator);
+  CstClassDef_* cst_def = (CstClassDef_*)node;
 
+  // Create the type and add it to the scope.
   const TypeExprClass_* class_type_expr = typeexpr_as(TypeExprClass_, parse_type(node, allocator));
-  ClassType_* cls_type = (ClassType_*)make_class_ty(ret->name, (TypeExpr_*)class_type_expr, scope, allocator);
+  Type_* cls_type = defer_type_resolution(parser, (TypeExpr_*)class_type_expr, scope, allocator);
+  frame_addclass(scope->frame, &cst_def->name, cls_type, scope);
 
-  frame_addclass(scope->frame, &ret->name, (Type_*)cls_type, scope);
-  ret->class_type = (Type_*)cls_type;
+  // Create the generic class definition, even if there aren't any generic parameters.
+  AstGenericClassDef_* generic = (AstGenericClassDef_*)MAKE_AST_NODE(allocator, AstGenericClassDef_, scope, node);
 
-  ListNode_* member_n = class_type_expr->members.head;
-  for (CstListNode_* n = def->members.head; n != NULL; n = n->next) {
-    CstClassMemberDecl_* decl = (CstClassMemberDecl_*)n->node;
-    AstClassMemberDecl_* ast = MAKE_AST_NODE(allocator, AstClassMemberDecl_, cls_type->scope, decl);
-    ast->name = decl->name;
-    if (decl->opt_expr) {
-      ast->opt_expr = (AstExpr_*)do_parse(parser, decl->opt_expr, scope, allocator);
-    }
-    const TypeExprClassMember_* field_tmpl = list_val(member_n, TypeExprClassMember_*);
+  astlist_init(&generic->class_specializations, allocator);
+  generic->generic_params = MAKE_AST_NODE(allocator, AstGenericParams_, scope, node);
 
-    ast->field_type = defer_type_resolution(parser, (TypeExpr_*)field_tmpl, cls_type->scope, allocator);
-    astlist_append(&ret->members, (AstNode_*)ast);
+  AstGenericParams_* generic_params = generic->generic_params;
+  astlist_init(&generic_params->params, allocator);
 
-    type_class_addmember((Type_*)cls_type, field_tmpl->name, ast->field_type, ast->opt_expr);
-
-    member_n = member_n->next;
+  // Parse the generic parameters.
+  for (CstListNode_* n = cst_def->generic_params.head; n != NULL; n = n->next) {
+    astlist_append(&generic_params->params, do_parse(parser, n->node, scope, allocator));
   }
 
-
-  if (class_type_expr->base.params.count) {
-    AstGenericClassDef_* generic_ret = (AstGenericClassDef_*)MAKE_AST_NODE(allocator, AstGenericClassDef_, scope, node);
-    astlist_init(&generic_ret->class_specializations, allocator);
-    generic_ret->generic_params = MAKE_AST_NODE(allocator, AstGenericParams_, scope, node);
-
-    AstGenericParams_* generic_params = generic_ret->generic_params;
-    astlist_init(&generic_params->params, allocator);
-    generic_ret->generic_def = ret;
-
-    for (CstListNode_* n = def->generic_params.head; n != NULL; n = n->next) {
-      astlist_append(&generic_params->params, do_parse(parser, n->node, scope, allocator));
-    }
-    defer_class_specialization(parser, node, (AstNode_*)generic_ret, ret->name, scope, allocator);
-    return (AstNode_*)generic_ret;
-  } else {
-    defer_class_specialization(parser, node, (AstNode_*)ret, ret->name, scope, allocator);
-    return (AstNode_*)ret;
-  }
+  // Defer the class specialization which runs after the whole parse tree is made.
+  defer_class_specialization(parser, node, (AstNode_*)generic, cst_def->name, scope, allocator);
+  return (AstNode_*)generic;
 }
 
 static AstNode_* cst_class_member_decl_parse(AstParser_* parser, CstNode_* node, Scope_* scope, MemoryAllocator_* allocator) {

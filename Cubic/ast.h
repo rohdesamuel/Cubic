@@ -395,7 +395,6 @@ typedef struct AstClassDef_ {
 // GenericFunctionDef ::= 'class' Id [GenericParams] {ClassMemberDecl} 'end'
 typedef struct AstGenericClassDef_ {
   struct AstNode_ base;
-  struct AstClassDef_* generic_def;
   struct AstGenericParams_* generic_params;
 
   AstList_ class_specializations;
