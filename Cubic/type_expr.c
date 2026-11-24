@@ -183,6 +183,17 @@ const TypeExpr_* make_class_typeexpr(Token_ name,
   return (const TypeExpr_*)ret;
 }
 
+const TypeExpr_* make_dot_expr_typeexpr(const TypeExpr_* prefix, Token_ id,
+  MemoryAllocator_* allocator) {
+
+  TypeExprDotExpr_* ret = alloc_typeexpr(allocator, TypeExprDotExpr_);
+  ret->base.name = token_string("dot_expr");
+  ret->prefix = prefix;
+  ret->id = id;
+
+  return (const TypeExpr_*)ret;
+}
+
 const TypeExpr_* make_class_member_typeexpr(Token_ field_name, const TypeExpr_* field_type,
   MemoryAllocator_* allocator) {
 
@@ -574,6 +585,18 @@ static const Type_* resolve_typeexpr_recur(const TypeExpr_* type, Scope_* scope,
 
     case TYPE_EXPR_CLS(TypeExprClassMember_):
       assert(false && "This should not be hit");
+
+    case TYPE_EXPR_CLS(TypeExprDotExpr_):
+    {
+      const TypeExprDotExpr_* ty = (const TypeExprDotExpr_*)type;
+      const Type_* prefix = resolve_typeexpr_recur(ty->prefix, scope, type_env, errors, allocator);
+      assertf(type_is(prefix, ClassType_), "Type of dot prefix is not a class.");
+      ClassType_* class_def = type_as(ClassType_, prefix);
+
+      Symbol_* sym = scope_find(class_def->scope, &ty->id);
+
+      return sym->ty;
+    }
 
     default:
       assert(false && "Unimplemented type.");

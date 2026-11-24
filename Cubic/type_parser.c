@@ -214,6 +214,11 @@ static const TypeExpr_* cst_class_member_decl_parse(const CstNode_* node, Memory
   return make_class_member_typeexpr(cst->name, do_parse(cst->field_type, allocator), allocator);
 }
 
+static const TypeExpr_* cst_dot_expr_parse(const CstNode_* node, MemoryAllocator_* allocator) {
+  CstDotExpr_* cst = (CstDotExpr_*)node;
+  return make_dot_expr_typeexpr(do_parse(cst->prefix, allocator), cst->id, allocator);
+}
+
 static const TypeExpr_* cst_type_def_parse(const CstNode_* node, MemoryAllocator_* allocator) {
   CstTypeDef_* cst = (CstTypeDef_*)node;
   assert(false && "unimplemented");
@@ -279,7 +284,7 @@ static ParseRule_ parse_rules[] = {
   [CST_CLS(CstClassMemberDecl_)]       = {cst_class_member_decl_parse},
   [CST_CLS(CstClassConstructor_)]      = {unimplemented_parse},
   [CST_CLS(CstClassConstructorParam_)] = {unimplemented_parse},
-  [CST_CLS(CstDotExpr_)]               = {unimplemented_parse},
+  [CST_CLS(CstDotExpr_)]               = {cst_dot_expr_parse},
   [CST_CLS(CstUnionType_)]             = {cst_union_type_parse},
   [CST_CLS(CstTupleType_)]             = {cst_tuple_type_parse},
   [CST_CLS(CstPrimitiveType_)]         = {cst_primitive_type_parse},

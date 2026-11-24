@@ -25,6 +25,7 @@ typedef struct TypeExpr_ {
     TYPE_EXPR_CLS(TypeExprGenericOrArrayType_),
     TYPE_EXPR_CLS(TypeExprPrimary_),
     TYPE_EXPR_CLS(TypeExprFunctionCall_),
+    TYPE_EXPR_CLS(TypeExprDotExpr_),
   } cls;
 
   Token_ name;
@@ -129,6 +130,12 @@ typedef struct TypeExprClassMember_ {
   const TypeExpr_* type;
 } TypeExprClassMember_;
 
+typedef struct TypeExprDotExpr_ {
+  TypeExpr_ base;
+  const TypeExpr_* prefix;
+  Token_ id;
+} TypeExprDotExpr_;
+
 typedef struct TypeExprGenericOrArrayType_ {
   TypeExpr_ base;
   const TypeExpr_* prefix;
@@ -165,6 +172,7 @@ const TypeExpr_* make_class_typeexpr(Token_ name,
   MemoryAllocator_* allocator);
 const TypeExpr_* make_class_member_typeexpr(Token_ field_name, const TypeExpr_* field_type,
   MemoryAllocator_* allocator);
+const TypeExpr_* make_dot_expr_typeexpr(const TypeExpr_* prefix, Token_ id, MemoryAllocator_* allocator);
 const TypeExpr_* make_generic_or_array_typeexpr(const TypeExpr_* prefix, ListOf_(TypeExpr_*)* args, MemoryAllocator_* allocator);
 const TypeExpr_* make_primary_typeexpr(TokenType_ type, Value_ val, MemoryAllocator_* allocator);
 const TypeExpr_* make_function_call_typeexpr(const TypeExpr_* prefix, MemoryAllocator_* allocator);
