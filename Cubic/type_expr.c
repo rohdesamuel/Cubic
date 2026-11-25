@@ -590,12 +590,18 @@ static const Type_* resolve_typeexpr_recur(const TypeExpr_* type, Scope_* scope,
     {
       const TypeExprDotExpr_* ty = (const TypeExprDotExpr_*)type;
       const Type_* prefix = resolve_typeexpr_recur(ty->prefix, scope, type_env, errors, allocator);
-      assertf(type_is(prefix, ClassType_), "Type of dot prefix is not a class.");
+      assertf(type_is(type_valtype((Type_*)prefix), ClassType_), "Type of dot prefix is not a class.");
       ClassType_* class_def = type_as(ClassType_, prefix);
 
       Symbol_* sym = scope_find(class_def->scope, &ty->id);
 
       return sym->ty;
+    }
+
+    case TYPE_EXPR_CLS(TypeExprVar_):
+    {
+      const TypeExprVar_* ty = (const TypeExprVar_*)type;
+      return resolve_typeexpr_recur(ty->type, scope, type_env, errors, allocator);
     }
 
     default:
