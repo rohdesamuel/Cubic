@@ -430,8 +430,6 @@ static AstNode_* cst_binary_parse(AstParser_* parser, CstNode_* node, Scope_* sc
   ret->left = (AstExpr_*)(do_parse(parser, expr->left, scope, allocator));
   ret->right = (AstExpr_*)(do_parse(parser, expr->right, scope, allocator));
   
-  // TODO: add a TypeExpr_ for this.
-  ret->base.type = make_placeholder_ty(NULL, scope, allocator);
   const TypeExpr_* type_expr = parse_type(node, allocator);
   ret->base.type = defer_type_resolution(parser, type_expr, node->line, scope, allocator);
   return (AstNode_*)ret;
