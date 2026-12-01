@@ -244,22 +244,6 @@ typedef struct ConstraintType_ {
   int index;
 } ConstraintType_;
 
-typedef struct GenericImplType_ {
-  UnaryType_ unary;
-
-  struct GenericType_* generic_type;
-  Type_** args;
-  size_t args_count;
-  struct Scope_* scope;
-} GenericImplType_;
-
-typedef struct GenericType_ {
-  UnaryType_ unary;
-  Type_* prototype;
-  ListOf_(ConstraintType_*) params;
-  struct Scope_* scope;
-} GenericType_;
-
 typedef struct GenericParamType_ {
   UnaryType_ self;
   Token_ name;

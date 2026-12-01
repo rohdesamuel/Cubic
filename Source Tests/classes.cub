@@ -1,5 +1,22 @@
 ##########
 
+class SingleGeneric[T]
+  a: T
+end
+
+function foo(out x: SingleGeneric[int])
+  x = SingleGeneric[int]{}
+  x.a = 10
+end
+
+do
+  val tmp : SingleGeneric[int]
+  foo(tmp)
+  assert tmp.a == 10
+end
+
+##########
+
 class Vec2
   x: double
   y: double

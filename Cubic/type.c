@@ -650,6 +650,10 @@ bool type_iscoercible(const Type_* from, const Type_* to) {
   from = type_valtype((Type_*)from);
   to = type_valtype((Type_*)to);
 
+  if (from->id == to->id) {
+    return true;
+  }
+
   if (type_is(from, ArrayType_) && type_is(to, ArrayType_)) {
     ArrayType_* arr_from = type_as(ArrayType_, from);
     ArrayType_* arr_to = type_as(ArrayType_, to);

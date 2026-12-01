@@ -347,7 +347,7 @@ static void resolve_type_args(const TypeExpr_* type, Type_** resolved_args, Scop
 }
 
 static const Type_* find_specialization(const Token_* sym_name, Type_** resolved_args, Scope_* scope) {
-  Symbol_* sym = scope_find(scope, sym_name);
+  Symbol_* sym = scope_search_to_root(scope, sym_name);
   if (!sym) {
     return NULL;
   }
@@ -384,7 +384,9 @@ static const Type_* resolve_typeexpr_recur(const TypeExpr_* type, Scope_* scope,
     {
       const TypeExprSymbol_* type_expr_symbol = (const TypeExprSymbol_*)type;
 
-      Symbol_* sym = scope_find(scope, &type_expr_symbol->symbol);
+      // TODO: This may cause an issue with functions. Without closures implemented this
+      // probably closes the a variable even if it is outside the function. Prob undefined behavior rn.
+      Symbol_* sym = scope_search_to_root(scope, &type_expr_symbol->symbol);
       if (sym) {
         return sym->ty;
       }
@@ -496,7 +498,7 @@ static const Type_* resolve_typeexpr_recur(const TypeExpr_* type, Scope_* scope,
         Type_** type_args = alloc_type_array(type->params.count);
         resolve_type_args(type, type_args, scope, type_env, errors, allocator);
 
-        Symbol_* base_cls_sym = scope_find(scope, &ty->name);
+        Symbol_* base_cls_sym = scope_search_to_root(scope, &ty->name);
         const Type_* cls_ty = find_specialization(&ty->name, type_args, scope);
         if (cls_ty) {
           return_type_array();
@@ -552,7 +554,8 @@ static const Type_* resolve_typeexpr_recur(const TypeExpr_* type, Scope_* scope,
         frame_addtype(cls_type->scope->frame, (Token_*)&member_type_expr->name, (Type_*)member_type, cls_scope);
       }
 
-      //maybe_add_specialization();
+      type_calcsize((Type_*)cls_type);
+      type_class_calcoffsets((Type_*)cls_type);
 
       hashmap_free(new_env);
       return (Type_*)cls_type;
@@ -589,8 +592,8 @@ static const Type_* resolve_typeexpr_recur(const TypeExpr_* type, Scope_* scope,
     case TYPE_EXPR_CLS(TypeExprDotExpr_):
     {
       const TypeExprDotExpr_* ty = (const TypeExprDotExpr_*)type;
-      const Type_* prefix = resolve_typeexpr_recur(ty->prefix, scope, type_env, errors, allocator);
-      assertf(type_is(type_valtype((Type_*)prefix), ClassType_), "Type of dot prefix is not a class.");
+      const Type_* prefix = type_valtype((Type_*)resolve_typeexpr_recur(ty->prefix, scope, type_env, errors, allocator));
+      assertf(type_is(prefix, ClassType_), "Type of dot prefix is not a class.");
       ClassType_* class_def = type_as(ClassType_, prefix);
 
       Symbol_* sym = scope_find(class_def->scope, &ty->id);
@@ -602,6 +605,54 @@ static const Type_* resolve_typeexpr_recur(const TypeExpr_* type, Scope_* scope,
     {
       const TypeExprVar_* ty = (const TypeExprVar_*)type;
       return resolve_typeexpr_recur(ty->type, scope, type_env, errors, allocator);
+    }
+
+    case TYPE_EXPR_CLS(TypeExprPrimary_):
+    {
+      const TypeExprPrimary_* ty = (const TypeExprPrimary_*)type;
+      switch (ty->type) {
+        case TK_INT:
+          return Int_Ty;
+
+        case TK_INT8:
+          return Int8_Ty;
+
+        case TK_INT16:
+          return Int16_Ty;
+
+        case TK_INT32:
+          return Int32_Ty;
+
+        case TK_INT64:
+          return Int64_Ty;
+
+        case TK_UINT:
+          return Uint_Ty;
+
+        case TK_UINT8:
+          return Uint8_Ty;
+
+        case TK_UINT16:
+          return Uint16_Ty;
+
+        case TK_UINT32:
+          return Uint32_Ty;
+
+        case TK_UINT64:
+          return Uint64_Ty;
+
+        case TK_FLOAT:
+          return Float_Ty;
+
+        case TK_DOUBLE:
+          return Double_Ty;
+
+        case TK_STRING_TYPE:
+          return String_Ty;
+
+        default:
+          assert(false && "Unimplemented type.");
+      }
     }
 
     default:

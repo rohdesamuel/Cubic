@@ -348,7 +348,6 @@ typedef struct AstFunctionDef_ {
 
   struct AstNode_* body;
   AstList_ function_params;
-  Type_* return_type;
 } AstFunctionDef_;
 
 // GenericFunctionDef ::= 'function' [Id] [GenericParams] FunctionBody 'end'
@@ -365,7 +364,6 @@ typedef struct AstFunctionParam_ {
   struct AstNode_ base;
   Token_ name;
   Type_* type;
-  Symbol_* sym;
 } AstFunctionParam_;
 
 // FunctionCall ::= PrefixExpr FunctionCallArgs

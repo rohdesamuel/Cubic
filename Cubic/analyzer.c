@@ -510,7 +510,6 @@ static void function_def_analysis(Analyzer_* analyzer, AstNode_* n) {
 
   FunctionType_* fn_type = type_as(FunctionType_, def->fn_type);
   FunctionSymbol_* fn = &def->fn_symbol->fn;
-  fn_type->ret_ty = def->return_type;
 
   type_calcsize(fn_type->ret_ty);
 
@@ -646,9 +645,6 @@ static void ast_class_def_analysis(Analyzer_* analyzer, AstNode_* node) {
   //  error(analyzer_, node, "struct \"%.*s\" has a cycle", cls_sym->name.length, cls_sym->name.start);
   //  return;
   //}
-
-  type_calcsize(def->class_type);
-  type_class_calcoffsets(def->class_type);
 }
 
 static Value_ fold_constants(Scope_* scope, AstExpr_* expr) {
@@ -711,11 +707,7 @@ static void ast_class_constructor_analysis(Analyzer_* analyzer, AstNode_* node) 
 
   if (!constructor->base.type) {
     Symbol_* cls_sym = scope_search_to_root(node->scope, &constructor->name);
-
-    Type_* type = constructor->base.type;
-    if (!type) {
-      constructor->base.type = cls_sym->ty;
-    }
+    constructor->base.type = cls_sym->ty;
   }
 
   for (AstListNode_* n = constructor->params.head; n != NULL; n = n->next) {

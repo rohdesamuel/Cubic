@@ -29,11 +29,11 @@ inline bool loc_is_empty(Location_ loc) {
   return loc.type == LOCATION_TYPE_EMPTY;
 }
 
-static CodeGenRule_* get_rule(int info);
+static inline CodeGenRule_* get_rule(int info);
 static void tac_chunk_init(TacChunk_* chunk, struct MemoryAllocator_* allocator);
 static void tac_chunk_free(TacChunk_* chunk);
 
-static Location_ code_gen(TacChunk_* chunk, AstNode_* node) {
+static inline Location_ code_gen(TacChunk_* chunk, AstNode_* node) {
   return get_rule(node->cls)->code_gen(chunk, node);
 }
 
@@ -123,7 +123,7 @@ static void tac_chunk_print(TacChunk_* chunk) {
         printf("(");
         for (int i = 0; i < tac->arg_r.size; ++i) {
           Location_ loc = tac->dst;
-          loc.index += i + 1;  // +1 because index 0 is the return value address.
+          loc.frame_offset += i + 1;  // +1 because index 0 is the return value address.
           location_print(&loc);
           if (i < tac->arg_r.size - 1) {
             printf(", ");
@@ -275,6 +275,8 @@ static void tac_chunk_print(TacChunk_* chunk) {
         break;
 
       case OP_EQ:
+        // Fall-through intended.
+      case OP_STREQ:
         PRINT_BINARY_OP(loc_l, loc_r, "==");
         break;
 
@@ -489,7 +491,7 @@ void tac_compiler_compile(TacCompiler_* compiler, struct AstNode_* root) {
   Location_ empty_ret = EMPTY_LOC;
   emit_return(&compiler->chunk, &empty_ret, 0);
 
-  tac_compiler_print(compiler);
+  // tac_compiler_print(compiler);
 }
 
 void tac_compiler_clear(TacCompiler_* compiler) {
@@ -1160,27 +1162,30 @@ static void emit_del(TacChunk_* chunk, Location_ val, int line) {
 }
 
 
-static Location_ emit_eq(TacChunk_* chunk, Location_ l, Location_ r, Location_ l_val, Location_ r_val, size_t type_size, int line) {
+static Location_ emit_eq(TacChunk_* chunk, Location_ l, Location_ r, Location_ l_val, Location_ r_val, const Type_* op_ty, int line) {
+  size_t type_size = op_ty->size;
   Location_ dest = tac_alloc_val(chunk, type_size);
 
-  if (l.type == r.type) {
-    emit_tac(chunk, OP_EQ, dest, OP_LOC(l), OP_LOC(r), line);
+  if (type_is(op_ty, StringType_)) {
+    if (l.type == r.type) {
+      emit_tac(chunk, OP_STREQ, dest, OP_LOC(l), OP_LOC(r), line);
+    } else {
+      emit_tac(chunk, OP_STREQ, dest, OP_LOC(l_val), OP_LOC(r_val), line);
+    }
   } else {
-    emit_tac(chunk, OP_EQ, dest, OP_LOC(l_val), OP_LOC(r_val), line);
+    if (l.type == r.type) {
+      emit_tac(chunk, OP_EQ, dest, OP_LOC(l), OP_LOC(r), line);
+    } else {
+      emit_tac(chunk, OP_EQ, dest, OP_LOC(l_val), OP_LOC(r_val), line);
+    }
   }
 
   return dest;
 }
 
-static Location_ emit_neq(TacChunk_* chunk, Location_ l, Location_ r, Location_ l_val, Location_ r_val, size_t type_size, int line) {
-  Location_ dest = tac_alloc_val(chunk, type_size);
-
-  if (l.type == r.type) {
-    emit_tac(chunk, OP_EQ, dest, OP_LOC(l), OP_LOC(r), line);
-  } else {
-    emit_tac(chunk, OP_EQ, dest, OP_LOC(l_val), OP_LOC(r_val), line);
-  }
-
+static Location_ emit_neq(TacChunk_* chunk, Location_ l, Location_ r, Location_ l_val, Location_ r_val, const Type_* op_ty, int line) {
+  size_t type_size = op_ty->size;
+  Location_ dest = emit_eq(chunk, l, r, l_val, r_val, op_ty, line);
   return emit_not(chunk, dest, type_size, line);
 }
 
@@ -1255,8 +1260,8 @@ static Location_ emit_binary_op(TacChunk_* chunk, TokenType_ op, Location_ l_loc
     case TK_SLASH:         return emit_div(chunk, l_loc, r_loc, ltype, rtype, type_size, line);
     case TK_DOUBLE_SLASH:  return emit_idiv(chunk, l_loc, r_loc, ltype, rtype, type_size, line);
     case TK_PERCENT:       return emit_mod(chunk, l_loc, r_loc, ltype, rtype, type_size, line);
-    case TK_EQUAL_EQUAL:   return emit_eq(chunk, l_orig, r_orig, l_loc, r_loc, type_size, line);
-    case TK_BANG_EQUAL:    return emit_neq(chunk, l_orig, r_orig, l_loc, r_loc, type_size, line);
+    case TK_EQUAL_EQUAL:   return emit_eq(chunk, l_orig, r_orig, l_loc, r_loc, ltype, line);
+    case TK_BANG_EQUAL:    return emit_neq(chunk, l_orig, r_orig, l_loc, r_loc, ltype, line);
     case TK_GT:            return emit_gt(chunk, l_loc, r_loc, ltype, rtype, type_size, line);
     case TK_GTE:           return emit_gte(chunk, l_loc, r_loc, ltype, rtype, type_size, line);
     case TK_LT:            return emit_lt(chunk, l_loc, r_loc, ltype, rtype, type_size, line);
@@ -1268,6 +1273,7 @@ static Location_ emit_binary_op(TacChunk_* chunk, TokenType_ op, Location_ l_loc
     case TK_HAT:           return emit_bit_xor(chunk, l_loc, r_loc, type_size, line);
     default: printf("[Line %d] BinaryOp '%d' unimplemented\n", line, op);  break; // Unreachable.
   }
+
   return EMPTY_LOC;
 }
 
@@ -1303,8 +1309,8 @@ static Location_ binary_code_gen(TacChunk_* chunk, AstNode_* node) {
     case TK_SLASH:         return emit_div(chunk, l_loc, r_loc, ltype, rtype, type_size, node->line);
     case TK_DOUBLE_SLASH:  return emit_idiv(chunk, l_loc, r_loc, ltype, rtype, type_size, node->line);
     case TK_PERCENT:       return emit_mod(chunk, l_loc, r_loc, ltype, rtype, type_size, node->line);
-    case TK_EQUAL_EQUAL:   return emit_eq(chunk, l_orig, r_orig, l_loc, r_loc, type_size, node->line);
-    case TK_BANG_EQUAL:    return emit_neq(chunk, l_orig, r_orig, l_loc, r_loc, type_size, node->line);
+    case TK_EQUAL_EQUAL:   return emit_eq(chunk, l_orig, r_orig, l_loc, r_loc, ltype, node->line);
+    case TK_BANG_EQUAL:    return emit_neq(chunk, l_orig, r_orig, l_loc, r_loc, ltype, node->line);
     case TK_GT:            return emit_gt(chunk, l_loc, r_loc, ltype, rtype, type_size, node->line);
     case TK_GTE:           return emit_gte(chunk, l_loc, r_loc, ltype, rtype, type_size, node->line);
     case TK_LT:            return emit_lt(chunk, l_loc, r_loc, ltype, rtype, type_size, node->line);
@@ -1743,7 +1749,7 @@ static Location_ function_def_code_gen(TacChunk_* chunk, AstNode_* node) {
 
   code_gen(fn_chunk, def->body);
 
-  if (type_is(def->return_type, NilType_)) {
+  if (type_is(type_as(FunctionType_, def->fn_type)->ret_ty, NilType_)) {
     emit_tac(fn_chunk, OP_RETURN, EMPTY_LOC, EMPTY_OPERAND, EMPTY_OPERAND, node->line);
   }
 
@@ -1756,7 +1762,8 @@ static Location_ function_def_code_gen(TacChunk_* chunk, AstNode_* node) {
 
 static Location_ function_param_code_gen(TacChunk_* chunk, AstNode_* node) {
   AstFunctionParam_* param = AST_CAST(AstFunctionParam_, node);
-  return emit_decl_var(chunk, param->name, param->sym, NULL, node->line);
+  Symbol_* param_sym = scope_find(node->scope, &param->name);
+  return emit_decl_var(chunk, param->name, param_sym, NULL, node->line);
 }
 
 static Location_ function_body_code_gen(TacChunk_* chunk, AstNode_* node) {
@@ -2140,7 +2147,7 @@ STATIC_ASSERT(
   sizeof(code_gen_rules) / sizeof(CodeGenRule_) == __AST_NODE_COUNT__,
   CHECK_CODE_GEN_COUNT);
 
-static CodeGenRule_* get_rule(int info) {
+static inline CodeGenRule_* get_rule(int info) {
   CodeGenRule_* ret = &code_gen_rules[info];
   assertf(ret->code_gen, "Could not find code gen rule for AST class: %d", info);
   return ret;

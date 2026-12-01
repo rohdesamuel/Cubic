@@ -479,6 +479,7 @@ static void codegen_tac(Compiler_* compiler, Chunk_* chunk, const TacChunk_* tac
         break;
 
       BINARY_OP(OP_EQ);
+      BINARY_OP(OP_STREQ);
       BINARY_OP(OP_GT);
       BINARY_OP(OP_GTE);
       BINARY_OP(OP_LT);

@@ -23,6 +23,7 @@
     OPCODE(OP_REF_DEL)  \
     OPCODE(OP_CONSTANT)  \
     OPCODE(OP_EQ)  \
+    OPCODE(OP_STREQ)  \
     OPCODE(OP_GT)  \
     OPCODE(OP_GTE)  \
     OPCODE(OP_LT)  \

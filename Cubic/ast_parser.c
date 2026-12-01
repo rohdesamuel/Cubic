@@ -162,7 +162,6 @@ static AstFunctionDef_* init_ast_function_def(FunctionType_* function_type, Toke
 static AstFunctionDef_* generate_function_def(AstParser_* parser, FunctionType_* function_type, CstFunctionDef_* function_def, Scope_* scope, MemoryAllocator_* allocator) {
   AstFunctionDef_* ret = init_ast_function_def(function_type, function_def->name, (CstNode_*)function_def, scope, allocator);
   Scope_* fn_scope = function_type->self.scope;
-  ret->return_type = function_type->ret_ty;
 
   astlist_init(&ret->function_params, allocator);
   for (CstListNode_* n = function_def->function_params.head; n != NULL; n = n->next) {
@@ -253,7 +252,6 @@ static void do_work(AstParser_* parser, AstParseWork_* item) {
 
       {
         ast_function_def->fn_type = (Type_*)function_type;
-        ast_function_def->return_type = function_type->ret_ty;
 
         astlist_init(&ast_function_def->function_params, allocator);
         for (CstListNode_* n = function_def->function_params.head; n != NULL; n = n->next) {
@@ -434,6 +432,8 @@ static AstNode_* cst_binary_parse(AstParser_* parser, CstNode_* node, Scope_* sc
   
   // TODO: add a TypeExpr_ for this.
   ret->base.type = make_placeholder_ty(NULL, scope, allocator);
+  const TypeExpr_* type_expr = parse_type(node, allocator);
+  ret->base.type = defer_type_resolution(parser, type_expr, node->line, scope, allocator);
   return (AstNode_*)ret;
 }
 
@@ -620,7 +620,6 @@ static AstNode_* cst_generic_function_def_parse(AstParser_* parser, CstNode_* no
   AstGenericFunctionDef_* ret = MAKE_AST_NODE(allocator, AstGenericFunctionDef_, scope, node);
   ret->generic_def = AST_CAST(AstFunctionDef_, do_parse(parser, cst->function_def, scope, allocator));
 
-  Type_* fn_type = ret->generic_def->fn_type;
   Frame_* fn_frame = ret->generic_def->fn_frame;
   Scope_* fn_scope = fn_frame->scope;
 
@@ -638,7 +637,6 @@ static AstNode_* cst_generic_function_def_parse(AstParser_* parser, CstNode_* no
   for (ListNode_* n = type_expr->params.head; n != NULL; n = n->next) {
     TypeExprGenericParam_* generic_param_type_expr = list_val(n, TypeExprGenericParam_*);
     Type_* param_ty = defer_type_resolution(parser, (TypeExpr_*)generic_param_type_expr, node->line, fn_scope, allocator);
-    //fn_type->
     frame_addtype(fn_frame, &generic_param_type_expr->name, param_ty, fn_scope);
   }
 
@@ -652,22 +650,14 @@ static AstNode_* cst_function_def_parse(AstParser_* parser, CstNode_* node, Scop
   const TypeExpr_* type_expr = parse_type(node, allocator);
   
   const TypeExprFunction_* fn_type_expr = (TypeExprFunction_*)type_expr;
-  Type_* ret_ty = defer_type_resolution(parser, fn_type_expr->ret_type, node->line, scope, allocator);
-  Type_* fn_type = make_function_ty(def->name, NULL, ret_ty, type_expr, scope, allocator);
+  Type_* fn_type = defer_type_resolution(parser, type_expr, node->line, scope, allocator); // make_function_ty(def->name, NULL, ret_ty, type_expr, scope, allocator);
+  fn_type->opt_name = def->name;
 
   Frame_* fn_frame = frame_createfrom(scope->frame, scope, fn_type);
   Scope_* fn_scope = fn_frame->scope;
   scope_addexisting(scope, fn_frame->fn_symbol);
 
   ret->fn_frame = fn_frame;
-
-  for (ListNode_* n = fn_type_expr->params.head; n != NULL; n = n->next) {
-    TypeExprFunctionParam_* param_type_expr = list_val(n, TypeExprFunctionParam_*);
-    Type_* param_ty = defer_type_resolution(parser, (TypeExpr_*)param_type_expr, node->line, fn_scope, allocator);
-    frame_addparam(fn_frame, &param_type_expr->name, param_ty);
-    list_push(&((FunctionType_*)fn_type)->params, &param_ty);
-  }
-
   ret->fn_symbol = fn_frame->fn_symbol;
   ret->fn_type = fn_type;
 
@@ -687,7 +677,7 @@ static AstNode_* cst_function_param_parse(AstParser_* parser, CstNode_* node, Sc
 
   ret->name = param->name;
 
-  const TypeExpr_* type_expr = parse_type(param->type, allocator);
+  const TypeExpr_* type_expr = parse_type((CstNode_*)param, allocator);
   ret->type = defer_type_resolution(parser, type_expr, node->line, scope, allocator);
   frame_addparam(scope->frame, &ret->name, ret->type);
 
@@ -778,7 +768,7 @@ static AstNode_* cst_class_constructor_parse(AstParser_* parser, CstNode_* node,
   AstClassConstructor_* ret = MAKE_AST_NODE(allocator, AstClassConstructor_, scope, node);
   ret->name = constructor->name;
 
-  if (constructor->prefix) {
+   if (constructor->prefix) {
     const TypeExpr_* type_expr = parse_type(constructor->prefix, allocator);
     ret->base.type = defer_type_resolution(parser, type_expr, node->line, scope, allocator);
   }
@@ -884,7 +874,6 @@ static AstNode_* cst_generic_or_array_expr_parse(AstParser_* parser, CstNode_* n
   const TypeExpr_* type_expr = make_generic_or_array_typeexpr(((AstExpr_*)prefix)->type->tmpl, &tmpl_args, allocator);
   ret->base.type = defer_type_resolution(parser, type_expr, node->line, scope, allocator);
   defer_ast_parse_args(parser, node, (AstNode_*)ret, &args, scope, allocator);
-  //assert(false && "unimplemented");
   return (AstNode_*)ret;
 }
 

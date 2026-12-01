@@ -245,6 +245,51 @@ static const TypeExpr_* cst_function_call_parse(const CstNode_* node, MemoryAllo
   return make_function_call_typeexpr(do_parse(cst->prefix, allocator), allocator);
 }
 
+static const TypeExpr_* cst_binary_exp(const CstNode_* node, MemoryAllocator_* allocator) {
+  CstBinaryExp_* cst = (CstBinaryExp_*)node;
+
+  const TypeExpr_* lval_type = do_parse(cst->left, allocator);
+  switch (cst->op) {
+    case TK_AND:
+    case TK_OR:
+    case TK_XOR:
+      return Bool_TypeExpr;
+
+    case TK_GT:
+    case TK_GTE:
+    case TK_LT:
+    case TK_LTE:
+    case TK_EQUAL_EQUAL:
+    case TK_BANG_EQUAL:
+      return Bool_TypeExpr;
+
+    case TK_AMPERSAND:
+    case TK_PIPE:
+    case TK_HAT:
+      return lval_type;
+
+    case TK_PLUS:
+      return lval_type;
+
+    case TK_MINUS:
+    case TK_STAR:
+    case TK_SLASH:
+    case TK_DOUBLE_SLASH:
+      return lval_type;
+
+    case TK_PERCENT:
+    case TK_LSHIFT:
+    case TK_RSHIFT:
+      return lval_type;
+
+    default:
+      assert(false && "Unknown token type");
+      break;
+  }
+
+  return Nil_TypeExpr;
+}
+
 static const TypeExpr_* nil_parse(const CstNode_* node, MemoryAllocator_* allocator) {
   return Nil_TypeExpr;
 }
@@ -260,7 +305,7 @@ static ParseRule_ parse_rules[] = {
   [CST_CLS(CstBlock_)]                 = {nil_parse},
   [CST_CLS(CstPrintStmt_)]             = {nil_parse},
   [CST_CLS(CstUnaryExp_)]              = {nil_parse},
-  [CST_CLS(CstBinaryExp_)]             = {nil_parse},
+  [CST_CLS(CstBinaryExp_)]             = {cst_binary_exp},
   [CST_CLS(CstPrimaryExp_)]            = {cst_primary_exp_parse},
   [CST_CLS(CstReturnStmt_)]            = {nil_parse},
   [CST_CLS(CstIfStmt_)]                = {nil_parse},

@@ -207,8 +207,8 @@ int main(int argc, const char* argv[]) {
   VM_ vm;
   vm_init(&vm);
   
-  //const char* filename = "D:\\Users\\rohde\\source\\repos\\Cubic\\x64\\Debug\\generic_functions.cub";
-  //run_file(&vm, filename);
+  // const char* filename = "D:\\Users\\rohde\\source\\repos\\Cubic\\x64\\Debug\\functions.cub";
+  // run_file(&vm, filename);
 
   if (argc == 1) {
     repl(&vm);

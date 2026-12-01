@@ -447,6 +447,35 @@ static InterpretResult run(VM vm) {
       case OP_FNEG: UNARY_TYPED_OP(-, f); continue;
       case OP_DNEG: UNARY_TYPED_OP(-, d); continue;
 
+      case OP_STREQ:
+      {
+        uint8_t dst = (*frame->ip++);
+        uint8_t l = (*frame->ip++);
+        uint8_t r = (*frame->ip++);
+
+        ObjString_* l_str = AS_STRING(frame->slots[l]);
+        ObjString_* r_str = AS_STRING(frame->slots[r]);
+        
+        int l_len = l_str->length;
+        int r_len = r_str->length;
+        int cmp_len = max(0, min(l_len, r_len));
+
+        frame->slots[dst].as.u = l_len == r_len && memcmp(l_str->chars, r_str->chars, cmp_len) == 0;
+        continue;
+      }
+
+      case OP_CONCAT:
+      {
+        uint8_t dst = (*frame->ip++);
+        uint8_t l = (*frame->ip++);
+        uint8_t r = (*frame->ip++);
+
+        ObjString_* l_str = AS_STRING(frame->slots[l]);
+        ObjString_* r_str = AS_STRING(frame->slots[r]);
+
+        frame->slots[dst].as.u = frame->slots[l].as.u + frame->slots[r].as.u;
+      }
+
       case OP_PRINT:
       {
         uint8_t slot = READ_BYTE();

@@ -215,7 +215,7 @@ struct Foo_* foo_create();
 
 struct Foo_* f = foo_create();
 
-function foo_create() -> ref Foo
+function foo_create() -> var Foo
   return Foo{}
 end
 
