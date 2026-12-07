@@ -130,6 +130,13 @@ Type_* make_class_ty(Token_ name, const struct TypeExpr_* tmpl, struct Scope_* s
 Type_* make_function_ty(Token_ name, ListOf_(Type_*)* params, Type_* ret_ty, const struct TypeExpr_* tmpl, struct Scope_* scope, MemoryAllocator_* allocator) {
   FunctionType_* ret = type_alloc_ty(allocator, scope, tmpl, FunctionType_);
   ret->self.opt_name = name;
+  
+  if (ret->scope) {
+    ret->scope = scope;
+  } else {
+    // frame_createfrom(scope->frame, scope, ret, );
+    ret->scope = scope_createfrom(scope);
+  }
 
   if (ret_ty) {
     ret->ret_ty = ret_ty;

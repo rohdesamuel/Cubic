@@ -138,7 +138,7 @@ const TypeExpr_* make_constraint_typeexpr(Token_ name, ListOf_(const TypeExpr_*)
 }
 
 const TypeExpr_* make_function_typeexpr(Token_ name, const TypeExpr_* return_type,
-  ListOf_(const TypeExpr_*)* params, ListOf_(const TypeExprGenericParam_*)* type_params,
+  ListOf_(const TypeExprFunctionParam_*)* params, ListOf_(const TypeExprGenericParam_*)* type_params,
   MemoryAllocator_* allocator) {
 
   TypeExprFunction_* ret = alloc_typeexpr(allocator, TypeExprFunction_);
@@ -159,6 +159,15 @@ const TypeExpr_* make_function_typeexpr(Token_ name, const TypeExpr_* return_typ
   }
 
   return (const TypeExpr_*)ret;
+}
+
+const TypeExpr_* make_function_param_typeexpr(Token_ name, const TypeExpr_* type, MemoryAllocator_* allocator) {
+  TypeExprFunctionParam_* ret = alloc_typeexpr(allocator, TypeExprFunctionParam_);
+  ret->base.name = token_string("function_param");
+  ret->name = name;
+  ret->type = type;
+
+  return (TypeExpr_*)ret;
 }
 
 const TypeExpr_* make_class_typeexpr(Token_ name,
@@ -448,6 +457,15 @@ static const Type_* resolve_typeexpr_recur(const TypeExpr_* type, Scope_* scope,
         Type_** type_args = alloc_type_array(type->params.count);
         resolve_type_args(type, type_args, scope, type_env, errors, allocator);
 
+        bool is_resolved = true;
+        for (int i = 0; i < type->params.count; ++i) {
+          Type_* type_arg = type_valtype(type_args[i]);
+          if (type_is(type_arg, GenericParamType_)) {
+            is_resolved = false;
+            break;
+          }
+        }
+
         Symbol_* base_cls_sym = scope_find(scope, &ty->name);
         const Type_* found_ty = find_specialization(&ty->name, type_args, scope);
         if (found_ty) {
@@ -455,10 +473,9 @@ static const Type_* resolve_typeexpr_recur(const TypeExpr_* type, Scope_* scope,
           return found_ty;
         }
 
-
         fn_type = (FunctionType_*)make_function_ty(ty->name, NULL, NULL, (TypeExpr_*)ty, scope, allocator);
-        fn_scope = fn_type->self.scope;
-        if (base_cls_sym) {
+        fn_scope = fn_type->scope;
+        if (base_cls_sym && is_resolved) {
           list_push(&base_cls_sym->ty->specializations, &fn_type);
           add_specialization((Type_*)fn_type, type_args, type->params.count, allocator);
         }
@@ -473,16 +490,18 @@ static const Type_* resolve_typeexpr_recur(const TypeExpr_* type, Scope_* scope,
         return_type_array();
       }
 
-
-      //const TypeExprFunction_* ty = (const TypeExprFunction_*)type;
       Hashmap* new_env = hashmap_copy(type_env);
       bind_type_params(type, NULL, new_env);
-      fn_type->ret_ty = (Type_*)resolve_typeexpr_recur(ty->ret_type, scope, new_env, errors, allocator);
+      fn_type->ret_ty = (Type_*)resolve_typeexpr_recur(ty->ret_type, fn_scope, new_env, errors, allocator);
       
       for (ListNode_* n = ty->params.head; n != NULL; n = n->next) {
-        const Type_* param_type = resolve_typeexpr_recur(list_val(n, const TypeExpr_*), scope, new_env, errors, allocator);
+        const TypeExprFunctionParam_* param_type_expr = list_val(n, const TypeExprFunctionParam_*);
+        const Type_* param_type = resolve_typeexpr_recur((const TypeExpr_*)param_type_expr->type, fn_scope, new_env, errors, allocator);
         list_push(&fn_type->params, &param_type);
+        frame_addvar(fn_scope->frame, (Token_*)&param_type_expr->name, (Type_*)param_type, fn_scope);
       }
+
+      type_calcsize((Type_*)fn_type->ret_ty);
       
       hashmap_free(new_env);
       return (Type_*)fn_type;
@@ -521,27 +540,6 @@ static const Type_* resolve_typeexpr_recur(const TypeExpr_* type, Scope_* scope,
 
         return_type_array();
       }
-
-      // Bind the type parameters to the class scope. This is so that class
-      // members can access the generic parameters.
-      //for (ListNode_* n = ty->base.params.head; n != NULL; n = n->next) {
-      //  const TypeExprGenericParam_* param = list_val(n, const TypeExprGenericParam_*);
-      //
-      //  // Do not overwrite already bound type arguments. The previous step
-      //  // should have bound the resolved arguments into the type environment
-      //  // already.
-      //  const TypeExpr_* existing_arg = NULL;
-      //  hashmap_get(type_env, param->name.start, param->name.length, (uintptr_t*)&existing_arg);
-      //  if (existing_arg) {
-      //    continue;
-      //  }
-      //
-      //  // If here, the type parameter has not been resolved so class members
-      //  // need access to the param at the scope level.
-      //  const Type_* arg_ty = resolve_typeexpr_recur((const TypeExpr_*)param, scope, type_env, errors, allocator);
-      //  frame_addtype(scope->frame, (Token_*)&param->name, (Type_*)arg_ty, scope);
-      //}
-
 
       // In case this is an inner class, rebind the type parameters to the new environment.
       Hashmap* new_env = hashmap_copy(type_env);
@@ -588,6 +586,12 @@ static const Type_* resolve_typeexpr_recur(const TypeExpr_* type, Scope_* scope,
 
     case TYPE_EXPR_CLS(TypeExprClassMember_):
       assert(false && "This should not be hit");
+
+    case TYPE_EXPR_CLS(TypeExprFunctionParam_):
+    {
+      const TypeExprFunctionParam_* ty = (const TypeExprFunctionParam_*)type;
+      return resolve_typeexpr_recur(ty->type, scope, type_env, errors, allocator);
+    }
 
     case TYPE_EXPR_CLS(TypeExprDotExpr_):
     {

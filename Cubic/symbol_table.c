@@ -6,14 +6,13 @@
 
 #include <string.h>
 
-static Frame_* frame_create(Type_* fn_type, struct MemoryAllocator_* allocator);
+static Frame_* frame_create(Type_* fn_type, Symbol_* fn_symbol, struct MemoryAllocator_* allocator);
 static Symbol_* frame_addclosure(Frame_* frame, Token_* name, Symbol_* fn);
 static Symbol_* scope_addclosure(Scope_* table, Token_* name, Symbol_* fn);
 static Symbol_* scope_addvar(Scope_* scope, Token_* name, Type_* type);
 static Symbol_* scope_addfn(Scope_* scope, Token_* name, Type_* type);
 static Symbol_* scope_addclass(Scope_* scope, Token_* name, Type_* cls_ty);
 static Symbol_* scope_addtype(Scope_* scope, Token_* name, Type_* type);
-static Symbol_* frame_addfn(Frame_* frame, Token_* name, Type_* type, Scope_* scope);
 
 Frame_* frame_root(struct MemoryAllocator_* allocator) {
   Token_ entry_name = {
@@ -23,16 +22,20 @@ Frame_* frame_root(struct MemoryAllocator_* allocator) {
     .line = 0,
   };
 
-  return frame_create(make_function_ty(entry_name, NULL, NULL, NULL, NULL, allocator), allocator);
+  return frame_create(make_function_ty(entry_name, NULL, NULL, NULL, NULL, allocator), NULL, allocator);
 }
 
-Frame_* frame_create(Type_* fn_type, struct MemoryAllocator_* allocator) {
+Frame_* frame_create(Type_* fn_type, Symbol_* fn_symbol, struct MemoryAllocator_* allocator) {
   Frame_* ret = alloc(allocator, sizeof(Frame_));
   memset(ret, 0, sizeof(Frame_));
   ret->parent = NULL;
   ret->allocator = allocator;
   ret->scope = scope_create(ret, NULL, allocator);
-  ret->fn_symbol = frame_addfn(ret, &fn_type->opt_name, fn_type, ret->scope);
+  if (fn_symbol) {
+    ret->fn_symbol = fn_symbol;
+  } else {
+    ret->fn_symbol = frame_addfn(ret, &fn_type->opt_name, fn_type, ret->scope);
+  }
 //  ret->fn_closure = scope_add(ret->scope, fn_symbol);// frame_addclosure(ret, &fn_symbol->name, fn_symbol);
   
   list_of(&ret->children, Frame_*, allocator);
@@ -40,8 +43,8 @@ Frame_* frame_create(Type_* fn_type, struct MemoryAllocator_* allocator) {
   return ret;
 }
 
-Frame_* frame_createfrom(Frame_* frame, Scope_* prev_scope, Type_* fn_type) {
-  Frame_* ret = frame_create(fn_type, frame->allocator);
+Frame_* frame_createfrom(Frame_* frame, Scope_* prev_scope, Type_* fn_type, Symbol_* fn_symbol) {
+  Frame_* ret = frame_create(fn_type, NULL, frame->allocator);
   ret->parent = frame;
   ret->scope->prev = prev_scope;
   list_push(&frame->children, &ret);

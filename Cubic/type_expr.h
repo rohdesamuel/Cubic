@@ -20,6 +20,7 @@ typedef struct TypeExpr_ {
     TYPE_EXPR_CLS(TypeExprConstraint_),
     TYPE_EXPR_CLS(TypeExprGenericParam_),
     TYPE_EXPR_CLS(TypeExprFunction_),
+    TYPE_EXPR_CLS(TypeExprFunctionParam_),
     TYPE_EXPR_CLS(TypeExprClass_),
     TYPE_EXPR_CLS(TypeExprClassMember_),
     TYPE_EXPR_CLS(TypeExprGenericOrArrayType_),
@@ -102,7 +103,7 @@ typedef struct TypeExprFunction_ {
   TypeExpr_ base;
   Token_ name;
   const TypeExpr_* ret_type;
-  ListOf_(const TypeExpr_*) params;
+  ListOf_(const TypeExprFunctionParam_*) params;
 } TypeExprFunction_;
 
 typedef struct TypeExprFunctionParam_ {
@@ -167,6 +168,7 @@ const TypeExpr_* make_genericparam_typeexpr(Token_ name, const TypeExpr_* type, 
 const TypeExpr_* make_function_typeexpr(Token_ name, const TypeExpr_* return_type,
   ListOf_(const TypeExpr_*)* params, ListOf_(const TypeExprGenericParam_*)* type_params,
   MemoryAllocator_* allocator);
+const TypeExpr_* make_function_param_typeexpr(Token_ name, const TypeExpr_* type, MemoryAllocator_* allocator);
 const TypeExpr_* make_class_typeexpr(Token_ name,
   ListOf_(const TypeExprClass_*)* members, ListOf_(const TypeExprGenericParam_*)* type_params,
   MemoryAllocator_* allocator);

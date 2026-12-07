@@ -511,7 +511,8 @@ static void function_def_analysis(Analyzer_* analyzer, AstNode_* n) {
   FunctionType_* fn_type = type_as(FunctionType_, def->fn_type);
   FunctionSymbol_* fn = &def->fn_symbol->fn;
 
-  type_calcsize(fn_type->ret_ty);
+  bool is_full_specialization = false;
+
 
   for (AstListNode_* n = def->function_params.head; n != NULL; n = n->next) {
     do_analysis(analyzer, n->node);

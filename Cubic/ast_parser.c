@@ -149,7 +149,8 @@ static AstClassDef_* generate_class_def(AstParser_* parser, ClassType_* class_ty
 static AstFunctionDef_* init_ast_function_def(FunctionType_* function_type, Token_ name, CstNode_* node, Scope_* scope, MemoryAllocator_* allocator) {
   AstFunctionDef_* ret = (AstFunctionDef_*)MAKE_AST_NODE(allocator, AstFunctionDef_, scope, node);
 
-  Frame_* fn_frame = frame_createfrom(scope->frame, scope, (Type_*)function_type);
+  Symbol_* fn_sym = scope_search_to_root(scope, &name);
+  Frame_* fn_frame = frame_createfrom(scope->frame, scope, (Type_*)function_type, fn_sym);
   Scope_* fn_scope = fn_frame->scope;
   scope_addexisting(scope, fn_frame->fn_symbol);
 
@@ -161,15 +162,15 @@ static AstFunctionDef_* init_ast_function_def(FunctionType_* function_type, Toke
 
 static AstFunctionDef_* generate_function_def(AstParser_* parser, FunctionType_* function_type, CstFunctionDef_* function_def, Scope_* scope, MemoryAllocator_* allocator) {
   AstFunctionDef_* ret = init_ast_function_def(function_type, function_def->name, (CstNode_*)function_def, scope, allocator);
-  Scope_* fn_scope = function_type->self.scope;
+  Scope_* fn_scope = function_type->scope;
 
   astlist_init(&ret->function_params, allocator);
   for (CstListNode_* n = function_def->function_params.head; n != NULL; n = n->next) {
-    AstNode_* fn_param = do_parse(parser, n->node, ret->fn_symbol->ty->scope, allocator);
+    AstNode_* fn_param = do_parse(parser, n->node, fn_scope, allocator);
     astlist_append(&ret->function_params, fn_param);
   }
 
-  ret->body = do_parse(parser, function_def->body, ret->fn_symbol->ty->scope, allocator);
+  ret->body = do_parse(parser, function_def->body, fn_scope, allocator);
 
   return ret;
 }
@@ -245,29 +246,35 @@ static void do_work(AstParser_* parser, AstParseWork_* item) {
   switch (sym->type) {
     case SYMBOL_CLS_FN:
     {
-      FunctionType_* function_type = (FunctionType_*)type_valtype(sym->ty);
-      CstFunctionDef_* function_def = (CstFunctionDef_*)item->origin_node;
-      AstGenericFunctionDef_* ast = AST_CAST(AstGenericFunctionDef_, item->parsed_node);
-      AstFunctionDef_* ast_function_def = AST_CAST(AstFunctionDef_, item->parsed_node);
-
-      {
-        ast_function_def->fn_type = (Type_*)function_type;
-
-        astlist_init(&ast_function_def->function_params, allocator);
-        for (CstListNode_* n = function_def->function_params.head; n != NULL; n = n->next) {
-          AstNode_* fn_param = do_parse(parser, n->node, ast_function_def->fn_symbol->ty->scope, allocator);
-          astlist_append(&ast_function_def->function_params, fn_param);
-        }
-
-        ast_function_def->body = do_parse(parser, function_def->body, ast_function_def->fn_symbol->ty->scope, allocator);
-      }
+      AstGenericFunctionDef_* generic_function_def = AST_CAST(AstGenericFunctionDef_, item->parsed_node);
 
       ListOf_(Type_*)* specializations = &sym->ty->specializations;
-      for (ListNode_* n = specializations->head; n != NULL; n = n->next) {
-        FunctionType_* specialization = type_as(FunctionType_, list_val(n, Type_*));
-        AstFunctionDef_* new_function = generate_function_def(
-          parser, specialization, (CstFunctionDef_*)item->origin_node, specialization->self.scope->parent, allocator);
-        astlist_append(&ast->fn_specializations, (AstNode_*)new_function);
+      if (specializations->count == 0) {
+        FunctionType_* fn_type = (FunctionType_*)type_valtype(sym->ty);
+
+        bool is_resolved = true;
+        ListNode_* param_node = fn_type->params.head;
+        for (int i = 0; i < fn_type->params.count; ++i) {
+          Type_* type_arg = type_valtype((Type_*)param_node->data);
+          if (type_is(type_arg, GenericParamType_)) {
+            is_resolved = false;
+            break;
+          }
+          param_node = param_node->next;
+        }
+
+        if (is_resolved) {
+          AstFunctionDef_* new_fn = generate_function_def(
+            parser, fn_type, (CstFunctionDef_*)item->origin_node, fn_type->scope->parent, allocator);
+          astlist_append(&generic_function_def->fn_specializations, (AstNode_*)new_fn);
+        }
+      } else {
+        for (ListNode_* n = specializations->head; n != NULL; n = n->next) {
+          FunctionType_* specialization = type_as(FunctionType_, list_val(n, Type_*));
+          AstFunctionDef_* new_function = generate_function_def(
+            parser, specialization, (CstFunctionDef_*)item->origin_node, specialization->scope->frame->scope, allocator);
+          astlist_append(&generic_function_def->fn_specializations, (AstNode_*)new_function);
+        }
       }
 
       break;
@@ -613,60 +620,32 @@ static AstNode_* cst_expression_statement_parse(AstParser_* parser, CstNode_* no
   return (AstNode_*)ret;
 }
 
-static AstNode_* cst_generic_function_def_parse(AstParser_* parser, CstNode_* node, Scope_* scope, MemoryAllocator_* allocator) {
-  CstGenericFunctionDef_* cst = (CstGenericFunctionDef_*)node;
-  AstGenericFunctionDef_* ret = MAKE_AST_NODE(allocator, AstGenericFunctionDef_, scope, node);
-  ret->generic_def = AST_CAST(AstFunctionDef_, do_parse(parser, cst->function_def, scope, allocator));
+static AstNode_* cst_function_def_parse(AstParser_* parser, CstNode_* node, Scope_* scope, MemoryAllocator_* allocator) {
+  CstFunctionDef_* cst_def = (CstFunctionDef_*)node;
+  AstFunctionDef_* ret = MAKE_AST_NODE(allocator, AstFunctionDef_, scope, node);
 
-  Frame_* fn_frame = ret->generic_def->fn_frame;
-  Scope_* fn_scope = fn_frame->scope;
+  // Create the type and add it to the scope.
+  const TypeExprFunction_* function_type_expr = typeexpr_as(TypeExprFunction_, parse_type(node, allocator));
+  Type_* fn_type = defer_type_resolution(parser, (TypeExpr_*)function_type_expr, node->line, scope, allocator);
+  frame_addfn(scope->frame, &cst_def->name, fn_type, scope);
 
-  astlist_init(&ret->fn_specializations, allocator);
-  ret->generic_params = MAKE_AST_NODE(allocator, AstGenericParams_, fn_scope, node);
+  // Create the generic class definition, even if there aren't any generic parameters.
+  AstGenericFunctionDef_* generic = (AstGenericFunctionDef_*)MAKE_AST_NODE(allocator, AstGenericFunctionDef_, scope, node);
 
-  AstGenericParams_* generic_params = ret->generic_params;
+  astlist_init(&generic->fn_specializations, allocator);
+  generic->generic_params = MAKE_AST_NODE(allocator, AstGenericParams_, scope, node);
+
+  AstGenericParams_* generic_params = generic->generic_params;
   astlist_init(&generic_params->params, allocator);
 
-  for (CstListNode_* n = cst->generic_params.head; n != NULL; n = n->next) {
-    astlist_append(&generic_params->params, do_parse(parser, n->node, fn_scope, allocator));
+  // Parse the generic parameters.
+  for (CstListNode_* n = cst_def->generic_params.head; n != NULL; n = n->next) {
+    astlist_append(&generic_params->params, do_parse(parser, n->node, scope, allocator));
   }
 
-  const TypeExpr_* type_expr = parse_type(node, allocator);
-  for (ListNode_* n = type_expr->params.head; n != NULL; n = n->next) {
-    TypeExprGenericParam_* generic_param_type_expr = list_val(n, TypeExprGenericParam_*);
-    Type_* param_ty = defer_type_resolution(parser, (TypeExpr_*)generic_param_type_expr, node->line, fn_scope, allocator);
-    frame_addtype(fn_frame, &generic_param_type_expr->name, param_ty, fn_scope);
-  }
-
-  defer_function_specialization(parser, node, (AstNode_*)ret, cst->name, scope, allocator);
-  return (AstNode_*)ret;
-}
-
-static AstNode_* cst_function_def_parse(AstParser_* parser, CstNode_* node, Scope_* scope, MemoryAllocator_* allocator) {
-  CstFunctionDef_* def = (CstFunctionDef_*)node;
-  AstFunctionDef_* ret = MAKE_AST_NODE(allocator, AstFunctionDef_, scope, node);
-  const TypeExpr_* type_expr = parse_type(node, allocator);
-  
-  const TypeExprFunction_* fn_type_expr = (TypeExprFunction_*)type_expr;
-  Type_* fn_type = defer_type_resolution(parser, type_expr, node->line, scope, allocator); // make_function_ty(def->name, NULL, ret_ty, type_expr, scope, allocator);
-  fn_type->opt_name = def->name;
-
-  Frame_* fn_frame = frame_createfrom(scope->frame, scope, fn_type);
-  Scope_* fn_scope = fn_frame->scope;
-  scope_addexisting(scope, fn_frame->fn_symbol);
-
-  ret->fn_frame = fn_frame;
-  ret->fn_symbol = fn_frame->fn_symbol;
-  ret->fn_type = fn_type;
-
-  astlist_init(&ret->function_params, allocator);
-  for (CstListNode_* n = def->function_params.head; n != NULL; n = n->next) {
-    AstFunctionParam_* fn_param_node = (AstFunctionParam_*)do_parse(parser, n->node, fn_scope, allocator);
-    astlist_append(&ret->function_params, (AstNode_*)fn_param_node);
-  }
-  ret->body = do_parse(parser, def->body, fn_scope, allocator);
-
-  return (AstNode_*)ret;
+  // Defer the class specialization which runs after the whole parse tree is made.
+  defer_function_specialization(parser, node, (AstNode_*)generic, cst_def->name, scope, allocator);
+  return (AstNode_*)generic;
 }
 
 static AstNode_* cst_function_param_parse(AstParser_* parser, CstNode_* node, Scope_* scope, MemoryAllocator_* allocator) {
@@ -674,10 +653,8 @@ static AstNode_* cst_function_param_parse(AstParser_* parser, CstNode_* node, Sc
   AstFunctionParam_* ret = MAKE_AST_NODE(allocator, AstFunctionParam_, scope, param);
 
   ret->name = param->name;
-
-  const TypeExpr_* type_expr = parse_type((CstNode_*)param, allocator);
-  ret->type = defer_type_resolution(parser, type_expr, node->line, scope, allocator);
-  frame_addparam(scope->frame, &ret->name, ret->type);
+  Symbol_* sym = scope_find(scope, &ret->name);
+  ret->type = sym->ty;
 
   return (AstNode_*)ret;
 }
@@ -985,8 +962,6 @@ static ParseRule_ parse_rules[] = {
   [CST_CLS(CstIndexOrGenericArgs_)]    = {cst_index_or_generic_args_parse},
   [CST_CLS(CstGenericOrArrayType_)]    = {cst_generic_or_array_type_parse},
   [CST_CLS(CstGenericOrArrayExpr_)]    = {cst_generic_or_array_expr_parse},
-  [CST_CLS(CstGenericFunctionDef_)]    = {cst_generic_function_def_parse},
-  [CST_CLS(CstGenericClassDef_)]       = {noop_parse},
 };
 
 // Static assert to make sure that all node types are accounted for.
