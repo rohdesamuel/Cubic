@@ -149,12 +149,10 @@ static AstClassDef_* generate_class_def(AstParser_* parser, ClassType_* class_ty
 static AstFunctionDef_* init_ast_function_def(FunctionType_* function_type, Token_ name, CstNode_* node, Scope_* scope, MemoryAllocator_* allocator) {
   AstFunctionDef_* ret = (AstFunctionDef_*)MAKE_AST_NODE(allocator, AstFunctionDef_, scope, node);
 
-  Symbol_* fn_sym = scope_search_to_root(scope, &name);
-  Frame_* fn_frame = frame_createfrom(scope->frame, scope, (Type_*)function_type, fn_sym);
+  Frame_* fn_frame = frame_createfrom(scope->frame, scope, (Type_*)function_type);
   Scope_* fn_scope = fn_frame->scope;
-  scope_addexisting(scope, fn_frame->fn_symbol);
 
-  ret->fn_symbol = fn_frame->fn_symbol;
+  ret->fn_symbol = function_type->fn_sym;
   ret->fn_type = (Type_*)function_type;
 
   return ret;
@@ -331,6 +329,7 @@ static void do_parse_work(AstParser_* parser, AstParseWork_* item) {
         case CST_CLS(CstGenericOrArrayExpr_):
         {
           AstExpr_* new_expr = NULL;
+
           CstGenericOrArrayExpr_* cst_expr = (CstGenericOrArrayExpr_*)cst;
           AstVarExpr_* prefix = AST_CAST(AstVarExpr_, do_parse(parser, cst_expr->prefix, scope, parser->allocator));
           Type_* type = prefix->base.type;
@@ -342,7 +341,8 @@ static void do_parse_work(AstParser_* parser, AstParseWork_* item) {
             if (type_is(type, FunctionType_)) {
               parsed->expr = (AstExpr_*)prefix;
             } else {
-              assertf(false, "unimplemented");
+              // TODO: why does this work?
+              parsed->expr = (AstExpr_*)prefix;
             }
           } else {
             // Otherwise, assume arrays.

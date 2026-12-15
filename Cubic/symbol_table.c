@@ -13,6 +13,12 @@ static Symbol_* scope_addvar(Scope_* scope, Token_* name, Type_* type);
 static Symbol_* scope_addfn(Scope_* scope, Token_* name, Type_* type);
 static Symbol_* scope_addclass(Scope_* scope, Token_* name, Type_* cls_ty);
 static Symbol_* scope_addtype(Scope_* scope, Token_* name, Type_* type);
+static Symbol_* scope_addanonymousfn(Scope_* scope, Token_* name, Type_* type);
+static Symbol_ scope_makeclosure(Scope_* table, Token_* name, Symbol_* fn);
+static Symbol_ scope_makevar(Scope_* scope, Token_* name, Type_* type);
+static Symbol_ scope_makefn(Scope_* scope, Token_* name, Type_* type);
+static Symbol_ scope_makeclass(Scope_* scope, Token_* name, Type_* cls_ty);
+static Symbol_ scope_maketype(Scope_* scope, Token_* name, Type_* type);
 
 Frame_* frame_root(struct MemoryAllocator_* allocator) {
   Token_ entry_name = {
@@ -43,7 +49,7 @@ Frame_* frame_create(Type_* fn_type, Symbol_* fn_symbol, struct MemoryAllocator_
   return ret;
 }
 
-Frame_* frame_createfrom(Frame_* frame, Scope_* prev_scope, Type_* fn_type, Symbol_* fn_symbol) {
+Frame_* frame_createfrom(Frame_* frame, Scope_* prev_scope, Type_* fn_type) {
   Frame_* ret = frame_create(fn_type, NULL, frame->allocator);
   ret->parent = frame;
   ret->scope->prev = prev_scope;
@@ -91,6 +97,10 @@ Symbol_* frame_addclass(Frame_* frame, Token_* name, Type_* cls_ty, Scope_* scop
 
 Symbol_* frame_addtype(Frame_* frame, Token_* name, Type_* type, Scope_* scope) {
   return scope_addtype(scope, name, type);
+}
+
+Symbol_* frame_addanonymousfn(Frame_* frame, Token_* name, Type_* type, Scope_* scope) {
+  return scope_addanonymousfn(scope, name, type);
 }
 
 void frame_enterscope(Frame_* frame, Scope_* scope) {
@@ -190,6 +200,17 @@ void symboltable_destroy(SymbolTable_** symbol_table) {
   *symbol_table = NULL;
 }
 
+static Symbol_* scope_addanonymous(Scope_* scope, Symbol_* symbol) {
+  SymbolTable_* table = scope->table;
+
+  ListNode_* n = list_push(&table->symbol_list_, symbol);
+  void* symbol_addr = &n->data;
+
+  list_push(&table->symbol_list_, &symbol_addr);
+
+  return (Symbol_*)symbol_addr;
+}
+
 Symbol_* scope_addnew(Scope_* scope, Symbol_* symbol) {
   Symbol_* existing;
   SymbolTable_* table = scope->table;
@@ -220,20 +241,17 @@ bool scope_addexisting(Scope_* scope, Symbol_* symbol) {
   return true;
 }
 
-Symbol_* scope_addvar(Scope_* scope, Token_* name, Type_* type) {
-  int scope_index = scope->stack_size++;
-
-  Symbol_ s = (Symbol_){
+static Symbol_ scope_makevar(Scope_* scope, Token_* name, Type_* type) {
+  return (Symbol_){
     .type = SYMBOL_CLS_VAR,
     .var = (VarSymbol_) {0},
     .name = *name,
     .parent = scope,
     .ty = type
   };
-  return scope_addnew(scope, &s);
 }
 
-Symbol_* scope_addfn(Scope_* scope, Token_* name, Type_* ty) {
+static Symbol_ scope_makefn(Scope_* scope, Token_* name, Type_* ty) {
   Symbol_ s = (Symbol_){
     .type = SYMBOL_CLS_FN,
     .fn = (FunctionSymbol_) {
@@ -244,12 +262,10 @@ Symbol_* scope_addfn(Scope_* scope, Token_* name, Type_* ty) {
     .ty = ty
   };
   list_of(&s.fn.params, Symbol_*, scope->allocator);
-  return scope_addnew(scope, &s);
+  return s;
 }
 
-static Symbol_* scope_addclosure(Scope_* scope, Token_* name, Symbol_* fn) {
-  scope->stack_size++;
-
+static Symbol_ scope_makeclosure(Scope_* scope, Token_* name, Symbol_* fn) {
   Symbol_ s = {
     .type = SYMBOL_CLS_CLOSURE,
     .ty = fn->ty,
@@ -263,10 +279,10 @@ static Symbol_* scope_addclosure(Scope_* scope, Token_* name, Symbol_* fn) {
   };
 
   list_of(&s.closure.closures, Symbol_*, scope->allocator);
-  return scope_addnew(scope, &s);
+  return s;
 }
 
-Symbol_* scope_addclass(Scope_* scope, Token_* name, Type_* cls_ty) {
+static Symbol_ scope_makeclass(Scope_* scope, Token_* name, Type_* cls_ty) {
   MemoryAllocator_* allocator = scope->allocator;
   Symbol_ s = (Symbol_){
     .type = SYMBOL_CLS_CLASS,
@@ -279,15 +295,13 @@ Symbol_* scope_addclass(Scope_* scope, Token_* name, Type_* cls_ty) {
   *s.cls.constructor = (Symbol_){
     .type = SYMBOL_CLS_FN,
   };
-  
+
   list_of(&s.cls.constructor->fn.params, Symbol_*, allocator);
   list_of(&s.cls.members, Symbol_*, allocator);
-  return scope_addnew(scope, &s);
+  return s;
 }
 
-Symbol_* scope_addtype(Scope_* scope, Token_* name, Type_* type) {
-  int scope_index = scope->stack_size++;
-
+static Symbol_ scope_maketype(Scope_* scope, Token_* name, Type_* type) {
   Symbol_ s = (Symbol_){
     .type = SYMBOL_CLS_TYPE,
     .type_def = (TypeDefSymbol_) {0},
@@ -296,7 +310,43 @@ Symbol_* scope_addtype(Scope_* scope, Token_* name, Type_* type) {
     .ty = type
   };
 
+  return s;
+}
+
+static Symbol_* scope_addvar(Scope_* scope, Token_* name, Type_* type) {
+  int scope_index = scope->stack_size++;
+
+  Symbol_ s = scope_makevar(scope, name, type);
   return scope_addnew(scope, &s);
+}
+
+static Symbol_* scope_addfn(Scope_* scope, Token_* name, Type_* ty) {
+  Symbol_ s = scope_makefn(scope, name, ty);
+  return scope_addnew(scope, &s);
+}
+
+static Symbol_* scope_addclosure(Scope_* scope, Token_* name, Symbol_* fn) {
+  scope->stack_size++;
+
+  Symbol_ s = scope_makeclosure(scope, name, fn);
+  return scope_addnew(scope, &s);
+}
+
+static Symbol_* scope_addclass(Scope_* scope, Token_* name, Type_* cls_ty) {
+  Symbol_ s = scope_makeclass(scope, name, cls_ty);
+  return scope_addnew(scope, &s);
+}
+
+static Symbol_* scope_addtype(Scope_* scope, Token_* name, Type_* type) {
+  int scope_index = scope->stack_size++;
+
+  Symbol_ s = scope_maketype(scope, name, type);
+  return scope_addnew(scope, &s);
+}
+
+static Symbol_* scope_addanonymousfn(Scope_* scope, Token_* name, Type_* type) {
+  Symbol_ s = scope_makefn(scope, name, type);
+  return scope_addanonymous(scope, &s);
 }
 
 Symbol_* classsymbol_addmember(Symbol_* sym, Token_ name, Type_* type) {

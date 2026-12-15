@@ -300,30 +300,47 @@ static const Type_* apply_template(const TypeExpr_* tmpl, const ListOf_(const Ty
   return ret;
 }
 
-thread_local struct TypeArena_ {
+typedef struct TypeArena_ {
   Type_** types;
   int count;
   int capacity;
+} TypeArena_;
 
-  bool in_use;
-} type_arena = { 0 };
+thread_local struct TypeArenaStack_ {
+  struct TypeArena_* arenas;
+  int count;
+  int capacity;
+} type_arena_stack = { 0 };
 
 Type_** alloc_type_array(int count) {
-  assertf(!type_arena.in_use, "Trying to alloc type array while already in use.");
-
-  if (type_arena.capacity < count) {
-    int oldCapacity = type_arena.capacity;
-    type_arena.capacity = GROW_CAPACITY(oldCapacity);
-    type_arena.types = GROW_ARRAY(Type_*, type_arena.types,
-      oldCapacity, type_arena.capacity);
+  type_arena_stack.count++;
+  if (type_arena_stack.capacity < type_arena_stack.count) {
+    int oldCapacity = type_arena_stack.capacity;
+    type_arena_stack.capacity = GROW_CAPACITY(oldCapacity);
+    type_arena_stack.arenas = GROW_ARRAY(TypeArena_, type_arena_stack.arenas,
+      oldCapacity, type_arena_stack.capacity);
+    for (int i = type_arena_stack.count - 1; i < type_arena_stack.capacity; ++i) {
+      type_arena_stack.arenas[i] = (struct TypeArena_){ 0 };
+    }
   }
-  type_arena.count = count;
-  type_arena.in_use = true;
-  return type_arena.types;
+
+  TypeArena_* arena = &type_arena_stack.arenas[type_arena_stack.count - 1];
+
+  if (arena->capacity < count) {
+    int oldCapacity = arena->capacity;
+    arena->capacity = GROW_CAPACITY(oldCapacity);
+    arena->types = GROW_ARRAY(Type_*, arena->types,
+      oldCapacity, arena->capacity);
+    for (int i = arena->count - 1; i < arena->capacity; ++i) {
+      arena->types[i] = (struct Type_*){ 0 };
+    }
+  }
+  arena->count = count;
+  return arena->types;
 }
 
 void return_type_array() {
-  type_arena.in_use = false;
+  type_arena_stack.count--;
 }
 
 static void resolve_type_args(const TypeExpr_* type, Type_** resolved_args, Scope_* scope, Hashmap* type_env, ErrorsContainer_* errors, MemoryAllocator_* allocator) {
@@ -478,6 +495,7 @@ static const Type_* resolve_typeexpr_recur(const TypeExpr_* type, Scope_* scope,
         if (base_cls_sym && is_resolved) {
           list_push(&base_cls_sym->ty->specializations, &fn_type);
           add_specialization((Type_*)fn_type, type_args, type->params.count, allocator);
+          fn_type->fn_sym = frame_addanonymousfn(fn_scope->parent->frame, &fn_type->self.opt_name, (Type_*)fn_type, fn_scope->parent);
         }
 
         ListNode_* param_n = type->params.head;
@@ -516,6 +534,15 @@ static const Type_* resolve_typeexpr_recur(const TypeExpr_* type, Scope_* scope,
       {
         Type_** type_args = alloc_type_array(type->params.count);
         resolve_type_args(type, type_args, scope, type_env, errors, allocator);
+        
+        bool is_resolved = true;
+        for (int i = 0; i < type->params.count; ++i) {
+          Type_* type_arg = type_valtype(type_args[i]);
+          if (type_is(type_arg, GenericParamType_)) {
+            is_resolved = false;
+            break;
+          }
+        }
 
         Symbol_* base_cls_sym = scope_search_to_root(scope, &ty->name);
         const Type_* cls_ty = find_specialization(&ty->name, type_args, scope);
@@ -526,7 +553,7 @@ static const Type_* resolve_typeexpr_recur(const TypeExpr_* type, Scope_* scope,
 
         cls_type = (ClassType_*)make_class_ty(ty->name, type, scope, allocator);
         cls_scope = cls_type->scope;
-        if (base_cls_sym) {
+        if (base_cls_sym && is_resolved) {
           list_push(&base_cls_sym->ty->specializations, &cls_type);
           add_specialization((Type_*)cls_type, type_args, type->params.count, allocator);
         }
@@ -567,7 +594,9 @@ static const Type_* resolve_typeexpr_recur(const TypeExpr_* type, Scope_* scope,
 
       // If there are any type parameters, then assume that the prefix is a
       // generic, and consume the arguments as type arguments.
-      if (tmpl->params.count) {
+      if (tmpl->params.count == prefix->args_count) {
+        return prefix;
+      } else if (tmpl->params.count) {
         return apply_template(tmpl, &ty->args, scope, type_env, errors, allocator);
       } else {
         assertf(false, "unimplemented");
@@ -608,7 +637,7 @@ static const Type_* resolve_typeexpr_recur(const TypeExpr_* type, Scope_* scope,
     case TYPE_EXPR_CLS(TypeExprVar_):
     {
       const TypeExprVar_* ty = (const TypeExprVar_*)type;
-      return resolve_typeexpr_recur(ty->type, scope, type_env, errors, allocator);
+      return make_var_ty((Type_*)resolve_typeexpr_recur(ty->type, scope, type_env, errors, allocator), type, scope, allocator);
     }
 
     case TYPE_EXPR_CLS(TypeExprPrimary_):

@@ -134,8 +134,12 @@ Type_* make_function_ty(Token_ name, ListOf_(Type_*)* params, Type_* ret_ty, con
   if (ret->scope) {
     ret->scope = scope;
   } else {
-    // frame_createfrom(scope->frame, scope, ret, );
-    ret->scope = scope_createfrom(scope);
+    if (scope) {
+      Frame_* frame = frame_createfrom(scope->frame, scope, (Type_*)ret);
+      ret->scope = scope_createfrom(frame->scope);
+    } else {
+      ret->scope = scope_create(NULL, NULL, allocator);
+    }
   }
 
   if (ret_ty) {

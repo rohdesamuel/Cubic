@@ -372,6 +372,7 @@ typedef struct AstFunctionCall_ {
   struct AstExpr_ base;
   AstExpr_* prefix;
   struct AstFunctionCallArgs_* args;
+  struct Symbol_* fn_sym;
 } AstFunctionCall_;
 
 // FunctionCallArgs ::= '(' { FunctionCallArg } ')'

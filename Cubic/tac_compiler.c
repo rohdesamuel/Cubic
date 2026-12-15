@@ -491,7 +491,7 @@ void tac_compiler_compile(TacCompiler_* compiler, struct AstNode_* root) {
   Location_ empty_ret = EMPTY_LOC;
   emit_return(&compiler->chunk, &empty_ret, 0);
 
-  // tac_compiler_print(compiler);
+  //tac_compiler_print(compiler);
 }
 
 void tac_compiler_clear(TacCompiler_* compiler) {
@@ -1541,7 +1541,7 @@ static Location_ id_expr_code_gen(TacChunk_* chunk, AstNode_* node) {
     case SYMBOL_CLS_VAR:
       return sym->var.location;
     case SYMBOL_CLS_FN:
-      return sym->fn.loc;
+      return type_as(FunctionType_, AS_EXPR(expr)->type)->fn_sym->fn.loc;
 #if 0
     case SYMBOL_CLS_CLOSURE:
       emit_bytes(chunk, OP_GET_VAR, (uint8_t)(sym->closure.frame_index), node->line);
@@ -1782,11 +1782,17 @@ static Location_ function_call_code_gen(TacChunk_* chunk, AstNode_* node) {
   int args_count = args->args.count;
 
   int i = 0;
+  ListNode_* param_n = fn_type->params.head;
   for (AstListNode_* n = args->args.head; n != NULL; n = n->next) {
+    AstExpr_* expr = AS_EXPR(n->node);
+    Type_* param_ty = list_val(param_n, Type_*);
     Location_ tmp = code_gen(chunk, n->node);
-    //tmp = emit_cast_kind(chunk, &tmp, &arg->base.top_sem_type, &arg->base.sem_type, tmp.size, n->node->line);
+    if (type_isareal(param_ty) && param_ty->id != expr->type->id) {
+      tmp = emit_cast(chunk, tmp, expr->type, param_ty, expr->type->size, node->line);
+    }
     args_locs[i] = tmp;
     ++i;
+    param_n = param_n->next;
   }
 
   Location_ ret_val = tac_current(chunk);
@@ -1800,7 +1806,7 @@ static Location_ function_call_code_gen(TacChunk_* chunk, AstNode_* node) {
   }
 
   // Get function to call.
-  Location_ fn = code_gen(chunk, (AstNode_*)prefix);
+  Location_ fn = type_as(FunctionType_, prefix->type)->fn_sym->fn.loc; // code_gen(chunk, (AstNode_*)prefix);
   
   int64_t arg_size = 0;
   i = 0;

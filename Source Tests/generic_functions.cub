@@ -1,20 +1,61 @@
-function
-  foo
-  [
-    T
-  ]
-  (
-    a : T
-  )
-    print(
-      a
-    )
+# function
+#   foo
+#   [
+#     T
+#   ]
+#   (
+#     a : T
+#   )
+#     print(
+#       a
+#     )
+# end
+# 
+# foo
+# [
+#   int
+# ]
+# (
+# 1
+# )
+
+class Vec2[T]
+  x: T,
+  y: T
 end
 
-foo
-[
-  int
-]
-(
-1
-)
+function len_sqr[T, U](a: T) -> U
+  return a.x * a.x + a.y * a.y
+end
+
+function sqrt(n: double) -> double
+  if n < 0 then
+    return -1
+  end
+
+  if n == 0 or n == 1 then
+    return n
+  end
+
+  val tolerance := 0.00000001
+  val guess := n
+  while true do
+    val next_guess := 0.5 * (guess + n / guess)
+    val diff := guess - next_guess
+    if diff < tolerance and -diff < tolerance then
+      return guess
+    end
+    guess = next_guess
+  end
+  return guess
+end
+
+function len[T](a: T) -> double
+  return sqrt(a.x * a.x + a.y * a.y)
+end
+
+val a:= Vec2[int]{}
+a.x = 3
+a.y = 4
+
+print(len[Vec2[int]](a))

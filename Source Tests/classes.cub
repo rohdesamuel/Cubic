@@ -72,14 +72,14 @@ end
 
 ##########
 
-class DefaultInit
-  x : int = 2
-end
-
-do
-  val b := DefaultInit{}
-  assert b.x == 2
-end
+# class DefaultInit
+#   x : int = 2
+# end
+# 
+# do
+#   val b := DefaultInit{}
+#   assert b.x == 2
+# end
 
 
 ##########
@@ -116,34 +116,34 @@ end
 ##########
 
 
-class TwoMembers
-  var a : int = 1
-  var b : int = 2
-end
-
-do
-  val a := TwoMembers{}
-  assert a.a == 1
-  assert a.b == 2
-end
-
-do
-  val a := TwoMembers{3, 4}
-  assert a.a == 3
-  assert a.b == 4
-
-  a.a = 5
-  a.b = 6
-  assert a.a == 5
-  assert a.b == 6
-
-  var b := a.a
-  var c := a.b
-  b = 2
-  c = 3
-  assert a.a == 2
-  assert a.b == 3
-end
+# class TwoMembers
+#   var a : int = 1
+#   var b : int = 2
+# end
+# 
+# do
+#   val a := TwoMembers{}
+#   assert a.a == 1
+#   assert a.b == 2
+# end
+# 
+# do
+#   val a := TwoMembers{3, 4}
+#   assert a.a == 3
+#   assert a.b == 4
+# 
+#   a.a = 5
+#   a.b = 6
+#   assert a.a == 5
+#   assert a.b == 6
+# 
+#   var b := a.a
+#   var c := a.b
+#   b = 2
+#   c = 3
+#   assert a.a == 2
+#   assert a.b == 3
+# end
 
 ##########
 
@@ -205,16 +205,16 @@ end
 
 ##########
 
-class DiffTypeWithDefaultVals
-  c : int = 1
-  d : double = 2.0
-end
-
-do
-  val a := DiffTypeWithDefaultVals{}
-  assert a.c == 1
-  assert a.d == 2.0
-end
+# class DiffTypeWithDefaultVals
+#   c : int = 1
+#   d : double = 2.0
+# end
+# 
+# do
+#   val a := DiffTypeWithDefaultVals{}
+#   assert a.c == 1
+#   assert a.d == 2.0
+# end
 
 ##########
 

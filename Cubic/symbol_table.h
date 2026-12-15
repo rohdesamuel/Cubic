@@ -59,13 +59,14 @@ typedef struct SymbolTable_ {
 } SymbolTable_;
 
 Frame_* frame_root(struct MemoryAllocator_* allocator);
-Frame_* frame_createfrom(Frame_* frame, Scope_* prev_scope, Type_* fn_type, Symbol_* fn_sym);
+Frame_* frame_createfrom(Frame_* frame, Scope_* prev_scope, Type_* fn_type);
 void frame_destroy(Frame_** frame);
 Symbol_* frame_addparam(Frame_* frame, Token_* name, Type_* type);
 Symbol_* frame_addvar(Frame_* frame, Token_* name, Type_* type, Scope_* scope);
 Symbol_* frame_addclass(Frame_* frame, Token_* name, Type_* cls_ty, Scope_* scope);
 Symbol_* frame_addfn(Frame_* frame, Token_* name, Type_* fn_ty, Scope_* scope);
 Symbol_* frame_addtype(Frame_* frame, Token_* name, Type_* type, Scope_* scope);
+Symbol_* frame_addanonymousfn(Frame_* frame, Token_* name, Type_* type, Scope_* scope);
 
 void frame_enterscope(Frame_* frame, Scope_* scope);
 void frame_leavescope(Frame_* frame, Scope_* scope);

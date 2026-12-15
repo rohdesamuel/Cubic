@@ -284,18 +284,12 @@ typedef struct ClassType_ {
   struct Scope_* scope;
 } ClassType_;
 
-typedef struct FunctionTypeParam_ {
-  Type_* type;
-
-  // Name of the field.
-  Token_ name;
-} FunctionTypeParam_;
-
 typedef struct FunctionType_ {
   Type_ self;
   Type_* ret_ty;
-  ListOf_(FunctionTypeParam_*) params;
+  ListOf_(Type_*) params;
   struct Scope_* scope;
+  struct Symbol_* fn_sym;
 } FunctionType_;
 
 typedef struct PlaceholderType_ {

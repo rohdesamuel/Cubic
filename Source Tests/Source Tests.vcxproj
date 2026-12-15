@@ -210,6 +210,17 @@
     <None Include="vars.cub" />
     <None Include="while_loops.cub" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\cubiclib\cubiclib.vcxproj">
+      <Project>{3eb3b45f-3a42-41f7-831f-06627535cc5d}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\cubicvm\cubicvm.vcxproj">
+      <Project>{61ad5b2b-8ba4-4d17-a28f-7d8a7c72be01}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\Cubic\Cubic.vcxproj">
+      <Project>{a38513db-3f30-4ab8-a9e5-29d77d9ed4bc}</Project>
+    </ProjectReference>
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

@@ -315,7 +315,7 @@ static void var_expr_analysis(Analyzer_* analyzer, AstNode_* n) {
 
 static void id_expr_analysis(Analyzer_* analyzer, AstNode_* n) {
   AstIdExpr_* expr = (AstIdExpr_*)n;
-  Symbol_* sym = scope_find(n->scope, &expr->name);
+  Symbol_* sym = scope_search_to_root(n->scope, &expr->name);
   if (!sym) {
     error(analyzer_, n, "Could not find variable '%.*s'", expr->name.length, expr->name.start);
     return;
@@ -510,9 +510,6 @@ static void function_def_analysis(Analyzer_* analyzer, AstNode_* n) {
 
   FunctionType_* fn_type = type_as(FunctionType_, def->fn_type);
   FunctionSymbol_* fn = &def->fn_symbol->fn;
-
-  bool is_full_specialization = false;
-
 
   for (AstListNode_* n = def->function_params.head; n != NULL; n = n->next) {
     do_analysis(analyzer, n->node);

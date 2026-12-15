@@ -1167,7 +1167,7 @@ static void reduce_to_var_expr(CstNode_* expr, MemoryAllocator_* allocator) {
       break;
 
     default:
-      assertf(false, "Unknown node.");
+      return;
   }
 
   CstVarOrTypeExpr_* var_or_expr = CST_CAST(CstVarOrTypeExpr_, expr);
@@ -1183,6 +1183,9 @@ static void reduce_to_var_expr(CstNode_* expr, MemoryAllocator_* allocator) {
   var_expr->expr = (CstNode_*)generic_or_array;
 
   reduce_to_var_expr((CstNode_*)generic_or_array->prefix, allocator);
+  for (CstListNode_* n = generic_or_array->args.head; n != NULL; n = n->next) {
+    reduce_to_var_expr(n->node, allocator);
+  }
 }
 
 // Recursively replaces all CstVarOrTypeExpr_ nodes with a CstGenericOrArrayType_.
