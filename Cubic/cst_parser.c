@@ -288,7 +288,7 @@ static CstNode_* parse_singleton_or_union_type(Parser_* parser, Scanner_* scanne
     try_parsing_union = true;
   } while (match(parser, scanner, TK_PIPE));
 
-  if (union_type) {
+  if (union_types.count > 0) {
     union_type = MAKE_CST_NODE(parser->allocator, CstUnionType_, parser->current.line);
     union_type->types = union_types;
     return (CstNode_*)union_type;

@@ -27,7 +27,8 @@ static const TypeExpr_* cst_union_type_parse(const CstNode_* node, MemoryAllocat
   list_of(&types, TypeExpr_*, allocator);
 
   for (CstListNode_* n = cst->types.head; n != NULL; n = n->next) {
-    list_push(&types, parse_type(n->node, allocator));
+    const TypeExpr_* ty = parse_type(n->node, allocator);
+    list_push(&types, &ty);
   }
 
   return make_union_typeexpr(&types, allocator);
@@ -40,7 +41,8 @@ static const TypeExpr_* cst_tuple_type_parse(const CstNode_* node, MemoryAllocat
   list_of(&types, TypeExpr_*, allocator);
 
   for (CstListNode_* n = cst->types.head; n != NULL; n = n->next) {
-    list_push(&types, parse_type(n->node, allocator));
+    const TypeExpr_* ty = parse_type(n->node, allocator);
+    list_push(&types, &ty)
   }
 
   return make_tuple_typeexpr(&types, allocator);
@@ -84,7 +86,8 @@ static const TypeExpr_* cst_generic_param_parse(const CstNode_* node, MemoryAllo
   list_of(&constraints, TypeExpr_*, allocator);
 
   for (CstListNode_* n = cst->constraints.head; n != NULL; n = n->next) {
-    list_push(&constraints, do_parse(n->node, allocator));
+    const TypeExpr_* arg = do_parse(n->node, allocator);
+    list_push(&constraints, &arg);
   }
 
   const TypeExpr_* constraints_ty = make_union_typeexpr(&constraints, allocator);

@@ -40,6 +40,10 @@ UTEST_F(MyTestFixture, conditionals) {
   auto output = run_file(exedir, "conditionals.cub");
   ASSERT_TRUE(output.has_value());
   ASSERT_EQ(0, output->exit_code);
+
+  const char* expected = "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n";
+  const char* actual = output->std_out.c_str();
+  ASSERT_STREQ(expected, actual);
 }
 
 UTEST_F(MyTestFixture, operators) {

@@ -482,6 +482,10 @@ static AstNode_* cst_if_parse(AstParser_* parser, CstNode_* node, Scope_* scope,
   ret->condition_expr = (AstExpr_*)(do_parse(parser, stmt->condition_expr, scope, allocator));
   ret->if_stmt = do_parse(parser, stmt->if_stmt, scope, allocator);
 
+  if (stmt->else_stmt) {
+    ret->else_stmt = do_parse(parser, stmt->else_stmt, scope, allocator);
+  }
+
   for (CstListNode_* n = stmt->elif_exprs.head; n != NULL; n = n->next) {
     astlist_append(&ret->elif_exprs, do_parse(parser, n->node, scope, allocator));
   }
